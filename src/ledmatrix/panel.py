@@ -6,6 +6,7 @@ import io
 from typing import Iterable, Sequence
 
 from bleak import BleakClient, BleakScanner
+from bleak.exc import BleakError
 from PIL import Image, ImageDraw, ImageFont
 
 from . import protocol as p
@@ -166,6 +167,45 @@ class Panel:
             frames = frames * 2
         await self.set_playlist(playlist or [slot])   # must come before the upload
         await self.upload(encode_gif(frames, durations), gif=True, slot=slot)
+
+    async def store_sequence(self, animations: Sequence[tuple[Sequence[Image.Image], int | Iterable[int]]],
+                             first_slot: int = 1, colors: int = 256, progress=None, retries: int = 3):
+        """Store several animations in consecutive slots and play them in turn.
+
+        animations: [(frames, durations), ...]. The playlist naming all slots is
+        sent once, before any upload, as the panel requires. A dropped BLE link
+        is reconnected and the failed slot is uploaded again.
+        """
+        slots = list(range(first_slot, first_slot + len(animations)))
+        if slots[-1] > 100:
+            raise ValueError("slots must stay within 1..100")
+        await self.set_playlist(slots)
+        for slot, (frames, durations) in zip(slots, animations):
+            frames = [self.fit(f) for f in frames]
+            if len(frames) == 1:
+                frames = frames * 2
+            data = encode_gif(frames, durations, colors=colors)
+            for attempt in range(retries + 1):
+                try:
+                    await self.upload(data, gif=True, slot=slot)
+                    break
+                except (BleakError, TimeoutError, asyncio.TimeoutError):
+                    if attempt == retries:
+                        raise
+                    await self._reconnect()
+                    await self.set_playlist(slots)
+            if progress:
+                progress(slot, len(data))
+
+    async def _reconnect(self):
+        try:
+            await self.client.disconnect()
+        except Exception:
+            pass
+        await asyncio.sleep(2)
+        self.client = BleakClient(self.address, timeout=20)
+        self._notify = asyncio.Queue()
+        await self.connect()
 
     async def store_image(self, img: Image.Image | str, slot: int = 1):
         """Store a picture or animated GIF file in a slot (see store_animation)."""
