@@ -25,6 +25,8 @@ python -m ledmatrix image picture.png         # png/jpg/gif (animated GIFs play)
 python -m ledmatrix fill 0000ff
 python -m ledmatrix brightness 40
 python -m ledmatrix power off
+python -m ledmatrix image anim.gif --slot 1   # store in slot 1: survives power loss
+python -m ledmatrix playlist 1 2              # stored slots to play in turn
 ```
 
 ## Python
@@ -60,7 +62,8 @@ Commands are framed `[len_lo, len_hi, cmd, type, payload…]`, where `len` is th
 | Device info (reply byte 4 = type, `0x81` = 32×32) | `08 00 01 80 HH MM SS 00` |
 | Brightness 0–100 | `05 00 04 80 LL` |
 | Power on/off | `05 00 07 01 00/01` |
-| Show stored slot | `07 00 08 80 01 00 NN` |
+| Second setup step (after device info) | `04 00 05 80` |
+| Playlist: stored slots to play | `LL 00 08 80 <count LE16> <slot�>` |
 | Erase all slots | `04 00 03 80` |
 
 **Images.** Send a whole PNG file, or a GIF for animation, in 12 KiB windows:

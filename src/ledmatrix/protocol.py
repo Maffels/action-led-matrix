@@ -7,7 +7,11 @@ Every command is a little-endian length-prefixed frame:
     [len_lo, len_hi, cmd, type, payload...]      len = total frame length
 
 Image/GIF uploads use the same prefix, followed by a header and the raw
-PNG/GIF file bytes. Files are split into 12 KiB "windows"; each window is
+PNG/GIF file bytes. Only GIFs can be stored in a slot (1..100), and only when a playlist
+command naming the slot is sent first; the panel then keeps the GIF and the
+playlist across power loss and plays them when nothing is connected.
+
+Files are split into 12 KiB "windows"; each window is
 written in <=244-byte BLE writes, and the panel acknowledges each window
 with a notification ``05 00 xx xx <status>`` (status 0/1 = window ok,
 3 = transfer complete).
@@ -53,8 +57,24 @@ def power(on: bool) -> bytes:
     return frame(0x07, 0x01, bytes([1 if on else 0]))
 
 
+LIVE_SLOT = 101   # uploads to slot 0 or >100 are shown at once and not stored
+
+
+def handshake2() -> bytes:
+    """Second setup step the phone app sends after device info."""
+    return frame(0x05, 0x80)
+
+
+def playlist(slots: list[int]) -> bytes:
+    """Which stored slots (1..100) the panel plays in turn, also after power loss.
+
+    Must be sent BEFORE uploading a GIF into a slot, or the upload is not kept.
+    """
+    return frame(0x08, 0x80, len(slots).to_bytes(2, "little") + bytes(slots))
+
+
 def show_slot(slot: int) -> bytes:
-    return frame(0x08, 0x80, bytes([1, 0, slot & 0xFF]))
+    return playlist([slot])
 
 
 def clear_memory() -> bytes:
@@ -70,7 +90,8 @@ def set_time(now: datetime | None = None) -> bytes:
 def file_windows(data: bytes, gif: bool, slot: int = 0) -> list[bytes]:
     """Split a PNG (gif=False) or GIF (gif=True) file into upload windows.
 
-    slot 0 = show now without storing; 1..10 = also store in that slot.
+    slot 0 / LIVE_SLOT = show now without storing. Storing only works for GIFs
+    (gif=True) in slots 1..100, after a playlist() command naming that slot.
     """
     size = len(data).to_bytes(4, "little")
     crc = (binascii.crc32(data) & 0xFFFFFFFF).to_bytes(4, "little")

@@ -14,13 +14,13 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("scan")
     sub.add_parser("info")
-    s = sub.add_parser("image"); s.add_argument("path"); s.add_argument("--slot", type=int, default=0)
+    s = sub.add_parser("image"); s.add_argument("path"); s.add_argument("--slot", type=int, default=0, help="1..100: store on the panel")
     s = sub.add_parser("text"); s.add_argument("text"); s.add_argument("--color", default="ffffff")
     s.add_argument("--scroll", action="store_true"); s.add_argument("--speed", type=int, default=60)
     s = sub.add_parser("fill"); s.add_argument("color")
     s = sub.add_parser("brightness"); s.add_argument("level", type=int)
     s = sub.add_parser("power"); s.add_argument("state", choices=["on", "off"])
-    s = sub.add_parser("slot"); s.add_argument("n", type=int)
+    s = sub.add_parser("playlist"); s.add_argument("slots", type=int, nargs="+")
     a = ap.parse_args()
 
     async def run():
@@ -39,7 +39,10 @@ def main():
             if a.cmd == "info":
                 print(f"{addr}: type={pnl.device_type} size={pnl.width}x{pnl.height}")
             elif a.cmd == "image":
-                await pnl.show_image(Image.open(a.path), slot=a.slot)
+                if a.slot:
+                    await pnl.store_image(Image.open(a.path), slot=a.slot)
+                else:
+                    await pnl.show_image(Image.open(a.path))
             elif a.cmd == "text":
                 await pnl.show_text(a.text, color=hexrgb(a.color), scroll=a.scroll or None, speed_ms=a.speed)
             elif a.cmd == "fill":
@@ -48,8 +51,8 @@ def main():
                 await pnl.brightness(a.level)
             elif a.cmd == "power":
                 await pnl.power(a.state == "on")
-            elif a.cmd == "slot":
-                await pnl.show_slot(a.n)
+            elif a.cmd == "playlist":
+                await pnl.set_playlist(a.slots)
 
     asyncio.run(run())
 

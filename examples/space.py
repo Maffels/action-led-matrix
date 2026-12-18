@@ -156,7 +156,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--preview")
     ap.add_argument("--no-send", action="store_true")
-    ap.add_argument("--slot", type=int, default=0, help="1-10 stores it on the panel; 0 = show only")
+    ap.add_argument("--slot", type=int, default=0, help="1-100 stores it on the panel; 0 = show only")
     a = ap.parse_args()
     frames = [frame(t) for t in range(T)]
     if a.preview:
@@ -165,7 +165,10 @@ def main():
     if not a.no_send:
         async def send():
             async with Panel(os.environ.get("LEDMATRIX_ADDR", "AA:BB:CC:DD:EE:FF")) as p:
-                await p.show_animation(frames, FRAME_MS, slot=a.slot)
+                if a.slot:
+                    await p.store_animation(frames, FRAME_MS, slot=a.slot)
+                else:
+                    await p.show_animation(frames, FRAME_MS)
         asyncio.run(send())
 
 

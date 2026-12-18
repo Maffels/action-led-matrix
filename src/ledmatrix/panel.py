@@ -69,6 +69,7 @@ class Panel:
         if resp and len(resp) > 4:
             self.device_type = resp[4]
             self.width, self.height = p.SIZES.get(resp[4], (32, 32))
+        await self._request(p.handshake2(), timeout=2.0)
 
     # -- transport -------------------------------------------------------
     def _drain(self):
@@ -111,8 +112,15 @@ class Panel:
     async def power(self, on: bool = True):
         await self.send(p.power(on))
 
-    async def show_slot(self, slot: int):
-        await self.send(p.show_slot(slot))
+    async def set_playlist(self, slots: list[int]):
+        """Play these stored slots in turn (kept across power loss).
+
+        Note: after a live picture this does not switch back while the panel
+        is already on the same playlist; store_* re-uploads to be sure.
+        """
+        await self.send(p.playlist(slots))
+
+    show_slot = lambda self, slot: self.set_playlist([slot])
 
     async def upload(self, data: bytes, gif: bool, slot: int = 0):
         self._drain()
@@ -126,7 +134,8 @@ class Panel:
             img = img.resize((self.width, self.height), Image.Resampling.LANCZOS)
         return img
 
-    async def show_image(self, img: Image.Image | str, slot: int = 0):
+    async def show_image(self, img: Image.Image | str):
+        """Show a picture or animated GIF now, without storing it."""
         if isinstance(img, str):
             img = Image.open(img)
         if getattr(img, "is_animated", False):
@@ -135,13 +144,39 @@ class Panel:
                 img.seek(i)
                 frames.append(self.fit(img.copy()))
                 durations.append(img.info.get("duration", 100))
-            return await self.show_animation(frames, durations, slot)
+            return await self.show_animation(frames, durations)
         buf = io.BytesIO()
         self.fit(img).save(buf, "PNG")
-        await self.upload(buf.getvalue(), gif=False, slot=slot)
+        await self.upload(buf.getvalue(), gif=False, slot=p.LIVE_SLOT)
 
-    async def show_animation(self, frames: Sequence[Image.Image], durations: int | Iterable[int] = 100, slot: int = 0):
-        await self.upload(encode_gif([self.fit(f) for f in frames], durations), gif=True, slot=slot)
+    async def show_animation(self, frames: Sequence[Image.Image], durations: int | Iterable[int] = 100):
+        """Play an animation now, without storing it."""
+        await self.upload(encode_gif([self.fit(f) for f in frames], durations), gif=True, slot=0)
+
+    async def store_animation(self, frames: Sequence[Image.Image], durations: int | Iterable[int] = 100,
+                              slot: int = 1, playlist: list[int] | None = None):
+        """Store an animation in slot 1..100 and play it; it survives power loss.
+
+        playlist: slots to play afterwards (default: just this slot).
+        """
+        if not 1 <= slot <= 100:
+            raise ValueError("slot must be 1..100")
+        frames = [self.fit(f) for f in frames]
+        if len(frames) == 1:
+            frames = frames * 2
+        await self.set_playlist(playlist or [slot])   # must come before the upload
+        await self.upload(encode_gif(frames, durations), gif=True, slot=slot)
+
+    async def store_image(self, img: Image.Image | str, slot: int = 1):
+        """Store a picture or animated GIF file in a slot (see store_animation)."""
+        if isinstance(img, str):
+            img = Image.open(img)
+        frames, durations = [], []
+        for i in range(getattr(img, "n_frames", 1)):
+            img.seek(i)
+            frames.append(img.copy())
+            durations.append(img.info.get("duration", 1000))
+        await self.store_animation(frames, durations, slot)
 
     async def fill(self, rgb=(0, 0, 0)):
         await self.show_image(Image.new("RGB", (self.width, self.height), rgb))
