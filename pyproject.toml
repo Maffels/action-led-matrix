@@ -3,6 +3,8 @@ name = "ledmatrix"
 version = "0.1.0"
 description = "Control Action ACT1026 / iPixel-Color BLE RGB LED matrix panels from a PC"
 requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = ["bleak>=0.22", "pillow>=10"]
 
 [project.optional-dependencies]
@@ -12,7 +14,7 @@ pypixelcolor = ["pypixelcolor>=0.5"]
 ledmatrix = "ledmatrix.__main__:main"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]

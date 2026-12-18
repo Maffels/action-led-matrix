@@ -176,3 +176,7 @@ docs/FINDINGS.md            test log and open questions
   ESP32 bridge, with detailed command notes.
 
 This project is not affiliated with Action, B.K. Light or the iPixel Color app.
+
+## License
+
+[MIT](LICENSE): free to use, change and share, including in other projects. Keep the copyright notice.
