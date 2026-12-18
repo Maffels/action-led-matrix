@@ -1,33 +1,65 @@
 # action-led-matrix
 
-Control the **Action "ACT1026" RGB LED matrix panel** (32×32) from a PC over Bluetooth LE, without the phone app.
+Control the **Action "Led-pixelbord" (ACT1026)**, a 32×32 RGB LED matrix, from a Windows PC over
+Bluetooth, without the phone app. You can show pictures, animations and text, and store
+animations on the panel so they keep playing after a power cut.
 
-The panel advertises as `LED_BLE_XXXXXXXX` and speaks the **iPixel Color** protocol (the same as many AliExpress "LED pixel board" products).
-The USB cable only powers the panel. It does not show up as a data device.
+The panel uses the Bluetooth protocol of the **iPixel Color** phone app, which many cheap
+"LED pixel display" panels share. Other iPixel Color panels should work too, and the size is
+detected automatically. Only the 32×32 ACT1026 has been tested.
+
+- **[docs/PROTOCOL.md](docs/PROTOCOL.md):** the Bluetooth protocol, byte by byte.
+- **[docs/FINDINGS.md](docs/FINDINGS.md):** how we worked it out: the tests, the dead ends and the open questions.
+
+## The panel
+
+| | |
+|---|---|
+| Sold as | Action "Led-pixelbord", art. 3217439 (B.K. Light / MAL ACT1026), about €10 |
+| Display | 32×32 RGB LEDs, 13×13 cm |
+| Power | USB-A, 5 V. The manual asks for at least 2 A. The USB cable carries power only, no data. |
+| Control | Bluetooth LE. Advertises as `LED_BLE_xxxxxxxx` (ours: `AA:BB:CC:DD:EE:FF`). |
+| Phone app | iPixel Color |
+
+Only **one device can be connected at a time.** Close the phone app, or stop other scripts,
+before connecting from the PC.
 
 ## Setup
 
+Requires Windows with Bluetooth and Python 3.10 or newer.
+
 ```powershell
+cd C:\code\repositories\action-led-matrix
 python -m venv .venv
 .\.venv\Scripts\pip install -e .
-$env:LEDMATRIX_ADDR = "AA:BB:CC:DD:EE:FF"   # optional; otherwise the nearest panel is used
 ```
 
-Close the phone app first. The panel accepts only one BLE connection at a time.
-
-## CLI
+Optionally, store the panel's address so the commands don't have to scan for it first:
 
 ```powershell
-python -m ledmatrix scan                      # find panels
-python -m ledmatrix info                      # type + resolution
-python -m ledmatrix text "Hello" --color ff0000
-python -m ledmatrix image picture.png         # png/jpg/gif (animated GIFs play)
-python -m ledmatrix fill 0000ff
-python -m ledmatrix brightness 40
-python -m ledmatrix power off
-python -m ledmatrix image anim.gif --slot 1   # store in slot 1: survives power loss
-python -m ledmatrix playlist 1 2              # stored slots to play in turn
+$env:LEDMATRIX_ADDR = "AA:BB:CC:DD:EE:FF"
 ```
+
+Without it, the CLI connects to the nearest panel it finds. The example scripts fall back to
+`AA:BB:CC:DD:EE:FF`.
+
+## Command line
+
+Run `.\.venv\Scripts\python -m ledmatrix <command>`. After `pip install -e .`, `ledmatrix <command>`
+also works inside the venv. `--addr` goes **before** the command, for example
+`ledmatrix --addr AA:BB:CC:DD:EE:FF info`.
+
+| Command | What it does |
+|---|---|
+| `scan` | List panels nearby (address, name, signal strength) |
+| `info` | Connect and show the device type and resolution |
+| `text "Hello" [--color ff0000] [--scroll] [--speed 60]` | Show text. Text that doesn't fit scrolls automatically. `--speed` is milliseconds per pixel. |
+| `image file.png` | Show a picture or animated GIF now (not stored) |
+| `image file.gif --slot N` | **Store** it in slot N (1–100) and play it. Survives power loss. |
+| `playlist 1 2 3` | Choose which stored slots play, in turn |
+| `fill 0000ff` | Fill the screen with one colour |
+| `brightness 40` | Brightness 0–100 |
+| `power off` / `power on` | Screen off/on (untested) |
 
 ## Python
 
@@ -37,54 +69,110 @@ from PIL import Image, ImageDraw
 from ledmatrix import Panel
 
 async def main():
-    async with Panel("AA:BB:CC:DD:EE:FF") as p:
+    async with Panel("AA:BB:CC:DD:EE:FF") as p:          # connects; p.width / p.height = 32
         img = Image.new("RGB", (p.width, p.height))
         ImageDraw.Draw(img).ellipse([4, 4, 27, 27], fill=(255, 0, 80))
-        await p.show_image(img)                 # any PIL image, auto-resized
-        await p.show_text("scrolling text!")    # rendered on the PC, sent as GIF
+        await p.show_image(img)                           # show now
+
+        frames = [...]                                    # a list of PIL images
+        await p.store_animation(frames, 100, slot=1)      # keep it: survives power loss
+
 asyncio.run(main())
 ```
 
-Examples:
-- [examples/clock.py](examples/clock.py): a live clock.
-- [examples/space.py](examples/space.py) and [examples/blackhole.py](examples/blackhole.py): looping scenes. Add `--slot N` to store one.
-- [examples/story.py](examples/story.py): "First Contact", one continuous 64-second story cut into ten 6.4 s chapters in slots 1�10. A rocket leaves Earth, meets an alien and flies home, and the last frame leads back into the first.
-- [examples/voyage.py](examples/voyage.py): a 10-scene space voyage stored in slots 1�10 and played in turn (Earth-rise, launch, warp, nebula, ringed planet, asteroids, black hole, galaxy, aurora, supernova). It is about 340 KB and takes about 1.5 minutes to upload; a dropped connection is reconnected and resumed.
+### `Panel(address)`
 
-## Protocol (as implemented in [src/ledmatrix/protocol.py](src/ledmatrix/protocol.py))
+Use it as `async with Panel(addr) as p:`. Connecting reads the panel size into `p.width`,
+`p.height` and `p.device_type`.
 
-| | UUID |
+| Method | What it does |
 |---|---|
-| Service | `000000fa-0000-1000-8000-00805f9b34fb` |
-| Write (with response) | `0000fa02-…` |
-| Notify | `0000fa03-…` |
+| `show_image(img_or_path)` | Show a picture or animated GIF now (resized to fit) |
+| `show_animation(frames, durations=100)` | Play frames now. `durations` is ms per frame, or a list. |
+| `show_text(text, color, bg, scroll=None, speed_ms=60, font=None)` | Text rendered on the PC. Scrolls when it doesn't fit. |
+| `fill(rgb)` | One colour |
+| `store_animation(frames, durations, slot=1, playlist=None)` | Store in slot 1–100 and play it. `playlist` sets what plays afterwards (default: only this slot). |
+| `store_image(img_or_path, slot=1)` | Store a picture or GIF file |
+| `store_sequence([(frames, durations), ...], first_slot=1, colors=256, progress=None)` | Store several animations in consecutive slots and play them in turn. Reconnects if Bluetooth drops. |
+| `set_playlist([1, 2, 3])` | Choose which stored slots play |
+| `brightness(level)` / `power(on)` | Brightness 0–100, screen on/off |
+| `upload(data, gif, slot)` / `send(raw_bytes)` | Low level: send a file or a raw command |
 
-Commands are framed `[len_lo, len_hi, cmd, type, payload…]`, where `len` is the total frame length:
+Also available:
+- `find_panels(timeout=8)` returns `[(address, name, rssi), ...]`.
+- `ledmatrix.panel.encode_gif(frames, durations, colors=256)` returns GIF bytes in the format the panel plays smoothly.
+- `ledmatrix.protocol` builds the raw command bytes (see [PROTOCOL.md](docs/PROTOCOL.md)).
 
-| Command | Bytes |
+## Storing content on the panel
+
+Content you **show** is lost when the panel loses power. Content you **store** stays, and the
+panel plays it on start-up and whenever nothing is connected.
+
+- Only **GIFs** can be stored, in **slots 1–100**. The library converts still pictures for you.
+- The panel only keeps a GIF if it first receives a **playlist naming that slot**. The `store_*`
+  methods handle this. If you build commands by hand, send the playlist first.
+- In a playlist, each slot **repeats until about 5 seconds have passed**. Animations longer than
+  5 s play exactly once, so you can cut one long animation into chapters that join up without a
+  jump. `examples/story.py` does this.
+- Showing something live (text, `fill`, `image` without `--slot`) takes over the screen.
+  Sending the same playlist again does not bring the stored animations back; store them again
+  (rerun the script) instead.
+- The phone app also saves to slots from 1 upwards, so using it can overwrite your slots.
+
+## Examples
+
+Run from the repo folder with `.\.venv\Scripts\python examples\<name>.py`. Every animation script
+has `--preview file.gif --no-send` to write an enlarged preview without touching the panel
+(`voyage.py` uses `--preview-dir folder`).
+
+| Script | What it is | Store with |
+|---|---|---|
+| [clock.py](examples/clock.py) | Live HH:MM clock, updated every minute. Keeps running until stopped. | (live only) |
+| [space.py](examples/space.py) | Ringed planet, orbiting moon, nebula, parallax stars, meteor (4.5 s loop) | `--slot N` |
+| [blackhole.py](examples/blackhole.py) | Black hole with a swirling disk, bent light and orbiting stars (3.8 s loop) | `--slot N` |
+| [voyage.py](examples/voyage.py) | 10 separate space scenes in slots 1–10 (about 340 KB, about 1.5 min upload) | stores by default |
+| [story.py](examples/story.py) | **"First Contact"**: one continuous 64-second story across slots 1–10 (258 KB, about 70 s upload) | stores by default |
+
+"First Contact" chapters, 6.4 s each: 1 Home, 2 Liftoff, 3 Leaving Earth, 4 Warp,
+5 Asteroids, 6 Arrival, 7 Landing, 8 Contact, 9 Farewell, 10 Homecoming. The last frame leads
+back into the first.
+
+**On the panel now:** "First Contact" in slots 1–10, with playlist 1–10. Slot 20 holds an old
+test GIF that is not in the playlist.
+
+## Troubleshooting
+
+| Problem | Cause and fix |
 |---|---|
-| Device info (reply byte 4 = type, `0x81` = 32×32) | `08 00 01 80 HH MM SS 00` |
-| Brightness 0–100 | `05 00 04 80 LL` |
-| Power on/off | `05 00 07 01 00/01` |
-| Second setup step (after device info) | `04 00 05 80` |
-| Playlist: stored slots to play | `LL 00 08 80 <count LE16> <slot�>` |
-| Erase all slots | `04 00 03 80` |
+| `scan` finds nothing, or connecting fails | The phone app or another script is still connected. Close it. Move closer. Check that Bluetooth is on. |
+| Animations stutter or skip frames | The GIF has a colour table per frame. Send animations through `Panel` / `encode_gif`, not as raw Pillow GIFs. |
+| Stored animation gone after a power cut | It was uploaded without a playlist first. Use `store_*` / `image --slot`. |
+| Stored animations stopped playing | A live picture took over. Rerun the store script, for example `python examples\story.py`. |
+| `BleakError: disconnected` during upload | Bluetooth dropped. `store_sequence` retries by itself. For a single upload, run it again. |
+| Colours turn yellow or pink, flicker, or the panel resets | Not enough power. Use a 5 V / 2 A charger instead of a PC port, or lower the brightness. |
+| The example uses the wrong panel | Set `$env:LEDMATRIX_ADDR` to your panel's address (from `scan`). |
 
-**Images.** Send a whole PNG file, or a GIF for animation, in 12 KiB windows:
+## Project layout
 
 ```
-[len LE16] [02=png | 03=gif] 00 [00 first window | 02 later windows]
-[file size LE32] [crc32 LE32] [00 png | 02 gif] [slot]  <file bytes…>
+src/ledmatrix/protocol.py   raw command bytes, upload framing, constants
+src/ledmatrix/panel.py      Panel class (bleak + Pillow), encode_gif, find_panels
+src/ledmatrix/__main__.py   command line
+examples/                   clock, space, blackhole, voyage, story
+docs/PROTOCOL.md            protocol reference
+docs/FINDINGS.md            test log and open questions
 ```
 
-Each window goes out in ≤244-byte writes. The panel then sends a notification `05 00 .. .. SS`, where SS = 0/1 means "window OK" and 3 means "transfer done". Slot 0 shows the image without storing it. Slots 1–10 store it as well.
+## Related projects and credits
 
-The panel accepts any normal PNG/GIF and decodes it itself, so the PC does not need to send raw pixels.
+- [pypixelcolor](https://github.com/lucagoc/pypixelcolor) (MIT): the main source for the command
+  set. Install the extra with `pip install -e .[pypixelcolor]` to use its built-in text, clock,
+  timer and rhythm modes.
+- [ha-bk-light-panel](https://github.com/gatekeeper8/ha-bk-light-panel): a Home Assistant
+  integration for this exact panel. Its source showed the playlist-first rule for storing.
+- [ha-ble-led-pixel-display](https://github.com/sphings79/ha-ble-led-pixel-display): a Home
+  Assistant integration for iPixel panels in general.
+- [ESPHome-component-iPixel-ble](https://github.com/DonKracho/ESPHome-component-iPixel-ble): an
+  ESP32 bridge, with detailed command notes.
 
-## Credits
-
-Protocol knowledge comes from the MIT-licensed [pypixelcolor](https://github.com/lucagoc/pypixelcolor) project. It also supports the panel's built-in text rendering, clock, timer and rhythm modes: `pip install -e .[pypixelcolor]`.
-
-## Notes
-
-- **GIF palettes:** animations must use **one global palette**. By default, Pillow gives each frame its own local colour table, and the panel decodes those so slowly that it skips most frames. `ledmatrix.panel.encode_gif` builds a shared palette for all frames. Every animation sent through `Panel` goes through it.
+This project is not affiliated with Action, B.K. Light or the iPixel Color app.
