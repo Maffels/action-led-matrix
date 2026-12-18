@@ -48,6 +48,7 @@ asyncio.run(main())
 Examples:
 - [examples/clock.py](examples/clock.py): a live clock.
 - [examples/space.py](examples/space.py) and [examples/blackhole.py](examples/blackhole.py): looping scenes. Add `--slot N` to store one.
+- [examples/story.py](examples/story.py): "First Contact", one continuous 64-second story cut into ten 6.4 s chapters in slots 1–10. A rocket leaves Earth, meets an alien and flies home, and the last frame leads back into the first.
 - [examples/voyage.py](examples/voyage.py): a 10-scene space voyage stored in slots 1–10 and played in turn (Earth-rise, launch, warp, nebula, ringed planet, asteroids, black hole, galaxy, aurora, supernova). It is about 340 KB and takes about 1.5 minutes to upload; a dropped connection is reconnected and resumed.
 
 ## Protocol (as implemented in [src/ledmatrix/protocol.py](src/ledmatrix/protocol.py))
