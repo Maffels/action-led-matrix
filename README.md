@@ -77,3 +77,7 @@ The panel accepts any normal PNG/GIF and decodes it itself, so the PC does not n
 ## Credits
 
 Protocol knowledge comes from the MIT-licensed [pypixelcolor](https://github.com/lucagoc/pypixelcolor) project. It also supports the panel's built-in text rendering, clock, timer and rhythm modes: `pip install -e .[pypixelcolor]`.
+
+## Notes
+
+- **GIF palettes:** animations must use **one global palette**. By default, Pillow gives each frame its own local colour table, and the panel decodes those so slowly that it skips most frames. `ledmatrix.panel.encode_gif` builds a shared palette for all frames. Every animation sent through `Panel` goes through it.

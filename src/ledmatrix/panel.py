@@ -22,6 +22,31 @@ async def find_panels(timeout: float = 8.0) -> list[tuple[str, str, int]]:
     return sorted(res, key=lambda r: -r[2])
 
 
+def encode_gif(frames: Sequence[Image.Image], durations: int | Iterable[int] = 100,
+               colors: int = 256) -> bytes:
+    """Encode RGB frames as a GIF with ONE global palette and no per-frame tables.
+
+    The panel's decoder is slow with per-frame (local) colour tables, which
+    Pillow writes by default; it then drops frames heavily. A single shared
+    palette keeps playback smooth and the file much smaller.
+    """
+    frames = [f.convert("RGB") for f in frames]
+    if isinstance(durations, int):
+        durations = [durations] * len(frames)
+    w, h = frames[0].size
+    strip = Image.new("RGB", (w, h * len(frames)))
+    for i, f in enumerate(frames):
+        strip.paste(f, (0, h * i))
+    pal_img = strip.quantize(colors=colors, dither=Image.Dither.NONE)
+    pal = bytes(pal_img.getpalette()[:768]).ljust(768, b"\0")
+    pal_img.putpalette(pal)
+    indexed = [f.quantize(palette=pal_img, dither=Image.Dither.NONE) for f in frames]
+    buf = io.BytesIO()
+    indexed[0].save(buf, "GIF", save_all=True, append_images=indexed[1:], palette=pal,
+                    duration=list(durations), loop=0, disposal=2, optimize=False)
+    return buf.getvalue()
+
+
 class Panel:
     def __init__(self, address: str):
         self.address = address
@@ -116,13 +141,7 @@ class Panel:
         await self.upload(buf.getvalue(), gif=False, slot=slot)
 
     async def show_animation(self, frames: Sequence[Image.Image], durations: int | Iterable[int] = 100, slot: int = 0):
-        frames = [self.fit(f).convert("P", palette=Image.Palette.ADAPTIVE) for f in frames]
-        if isinstance(durations, int):
-            durations = [durations] * len(frames)
-        buf = io.BytesIO()
-        frames[0].save(buf, "GIF", save_all=True, append_images=frames[1:],
-                       duration=list(durations), loop=0, disposal=2, optimize=False)
-        await self.upload(buf.getvalue(), gif=True, slot=slot)
+        await self.upload(encode_gif([self.fit(f) for f in frames], durations), gif=True, slot=slot)
 
     async def fill(self, rgb=(0, 0, 0)):
         await self.show_image(Image.new("RGB", (self.width, self.height), rgb))
