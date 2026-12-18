@@ -3,6 +3,7 @@
 Usage:
     python examples/space.py              # send to the panel
     python examples/space.py --preview out.gif   # also write an upscaled preview
+    python examples/space.py --slot 1     # store in slot 1 (survives power loss)
 """
 import argparse
 import asyncio
@@ -155,6 +156,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--preview")
     ap.add_argument("--no-send", action="store_true")
+    ap.add_argument("--slot", type=int, default=0, help="1-10 stores it on the panel; 0 = show only")
     a = ap.parse_args()
     frames = [frame(t) for t in range(T)]
     if a.preview:
@@ -163,7 +165,7 @@ def main():
     if not a.no_send:
         async def send():
             async with Panel(os.environ.get("LEDMATRIX_ADDR", "AA:BB:CC:DD:EE:FF")) as p:
-                await p.show_animation(frames, FRAME_MS)
+                await p.show_animation(frames, FRAME_MS, slot=a.slot)
         asyncio.run(send())
 
 
