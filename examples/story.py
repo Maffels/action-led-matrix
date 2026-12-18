@@ -15,12 +15,11 @@ Usage:
 import argparse
 import asyncio
 import math
-import os
 import random
 
 from PIL import Image
 
-from ledmatrix import Panel
+from ledmatrix import Panel, resolve_address
 
 W = H = 32
 FPS = 10
@@ -533,7 +532,7 @@ def main():
                  "arrival", "landing", "contact", "farewell", "homecoming"]
 
         async def send():
-            async with Panel(os.environ.get("LEDMATRIX_ADDR", "AA:BB:CC:DD:EE:FF")) as p:
+            async with Panel(await resolve_address()) as p:
                 await p.store_sequence([(c, FRAME_MS) for c in chapters(frames)], 1, colors=a.colors,
                                        progress=lambda s, n: print(f"slot {s:2d} {names[s - 1]:<14} {n / 1024:5.1f} KB",
                                                                    flush=True))

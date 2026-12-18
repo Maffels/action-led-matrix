@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import os
 from typing import Iterable, Sequence
 
 from bleak import BleakClient, BleakScanner
@@ -46,6 +47,17 @@ def encode_gif(frames: Sequence[Image.Image], durations: int | Iterable[int] = 1
     indexed[0].save(buf, "GIF", save_all=True, append_images=indexed[1:], palette=pal,
                     duration=list(durations), loop=0, disposal=2, optimize=False)
     return buf.getvalue()
+
+
+async def resolve_address(address: str | None = None, timeout: float = 8.0) -> str:
+    """The panel to use: `address`, else $LEDMATRIX_ADDR, else the nearest panel found."""
+    address = address or os.environ.get("LEDMATRIX_ADDR")
+    if address:
+        return address
+    found = await find_panels(timeout)
+    if not found:
+        raise RuntimeError("no panel found nearby; set LEDMATRIX_ADDR to its Bluetooth address")
+    return found[0][0]
 
 
 class Panel:

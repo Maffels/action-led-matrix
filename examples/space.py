@@ -8,12 +8,11 @@ Usage:
 import argparse
 import asyncio
 import math
-import os
 import random
 
 from PIL import Image
 
-from ledmatrix import Panel
+from ledmatrix import Panel, resolve_address
 
 W = H = 32
 T = 64            # frames per loop (all motion is periodic in T -> seamless loop)
@@ -164,7 +163,7 @@ def main():
         big[0].save(a.preview, save_all=True, append_images=big[1:], duration=FRAME_MS, loop=0)
     if not a.no_send:
         async def send():
-            async with Panel(os.environ.get("LEDMATRIX_ADDR", "AA:BB:CC:DD:EE:FF")) as p:
+            async with Panel(await resolve_address()) as p:
                 if a.slot:
                     await p.store_animation(frames, FRAME_MS, slot=a.slot)
                 else:

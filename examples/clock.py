@@ -1,10 +1,10 @@
 """Show a live HH:MM clock on the panel, updated every minute."""
-import asyncio, os, time
+import asyncio, time
 from PIL import Image, ImageDraw
-from ledmatrix import Panel
+from ledmatrix import Panel, resolve_address
 
 async def main():
-    async with Panel(os.environ.get("LEDMATRIX_ADDR", "AA:BB:CC:DD:EE:FF")) as p:
+    async with Panel(await resolve_address()) as p:
         while True:
             img = Image.new("RGB", (p.width, p.height))
             d = ImageDraw.Draw(img)

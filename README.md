@@ -18,7 +18,7 @@ detected automatically. Only the 32×32 ACT1026 has been tested.
 | Sold as | Action "Led-pixelbord", art. 3217439 (B.K. Light / MAL ACT1026), about €10 |
 | Display | 32×32 RGB LEDs, 13×13 cm |
 | Power | USB-A, 5 V. The manual asks for at least 2 A. The USB cable carries power only, no data. |
-| Control | Bluetooth LE. Advertises as `LED_BLE_xxxxxxxx` (ours: `AA:BB:CC:DD:EE:FF`). |
+| Control | Bluetooth LE. Advertises as `LED_BLE_xxxxxxxx`. |
 | Phone app | iPixel Color |
 
 Only **one device can be connected at a time.** Close the phone app, or stop other scripts,
@@ -29,19 +29,19 @@ before connecting from the PC.
 Requires Windows with Bluetooth and Python 3.10 or newer.
 
 ```powershell
-cd C:\code\repositories\action-led-matrix
+git clone https://github.com/Maffels/action-led-matrix
+cd action-led-matrix
 python -m venv .venv
 .\.venv\Scripts\pip install -e .
 ```
 
-Optionally, store the panel's address so the commands don't have to scan for it first:
+Optionally, store your panel's address (from `ledmatrix scan`) so the commands don't have to scan for it first:
 
 ```powershell
 $env:LEDMATRIX_ADDR = "AA:BB:CC:DD:EE:FF"
 ```
 
-Without it, the CLI connects to the nearest panel it finds. The example scripts fall back to
-`AA:BB:CC:DD:EE:FF`.
+Without it, the CLI and the example scripts connect to the nearest panel they find.
 
 ## Command line
 

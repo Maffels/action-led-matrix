@@ -20,7 +20,7 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(__file__))
 import blackhole  # noqa: E402
 import space      # noqa: E402
-from ledmatrix import Panel  # noqa: E402
+from ledmatrix import Panel, resolve_address  # noqa: E402
 
 W = H = 32
 CX = CY = 15.5
@@ -361,7 +361,7 @@ def main():
                      append_images=allf[1:], duration=alld, loop=0)
     if not a.no_send:
         async def send():
-            async with Panel(os.environ.get("LEDMATRIX_ADDR", "AA:BB:CC:DD:EE:FF")) as p:
+            async with Panel(await resolve_address()) as p:
                 names = {a.first_slot + i: s[0] for i, s in enumerate(seq)}
                 await p.store_sequence([(f, ms) for _, f, ms in seq], a.first_slot, colors=a.colors,
                                        progress=lambda s, n: print(f"slot {s:2d} {names[s]:<14} {n / 1024:5.1f} KB stored",
